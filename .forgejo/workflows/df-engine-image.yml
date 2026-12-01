@@ -1,0 +1,72 @@
+name: Publish df-engine image
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Git commit or ref to build (defaults to the currently deployed source)
+        required: true
+        type: string
+        default: 929d7e87d6402c4a5a92b97fb0f9d4f5535b983b
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - name: Checkout df-engine source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_ref }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Install Docker CLI and Buildx
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl
+          install -m 0755 -d /etc/apt/keyrings
+          curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
+          chmod a+r /etc/apt/keyrings/docker.asc
+          printf 'deb [arch=%s signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian %s stable\n' \
+            "$(dpkg --print-architecture)" \
+            "$(. /etc/os-release && echo "$VERSION_CODENAME")" \
+            > /etc/apt/sources.list.d/docker.list
+          apt-get update
+          apt-get install -y --no-install-recommends docker-ce-cli docker-buildx-plugin
+          docker version
+          docker buildx version
+
+      - name: Prepare Buildx builder
+        run: |
+          docker buildx create --name df-engine-builder --driver docker-container --use
+          docker buildx inspect --bootstrap
+
+      - name: Log in to Forgejo registry
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+          REGISTRY_USER: ${{ github.actor }}
+        run: |
+          printf '%s' "$REGISTRY_TOKEN" | docker login forge.kritonia.com \
+            --username "$REGISTRY_USER" --password-stdin
+
+      - name: Build and publish image
+        env:
+          SOURCE_REF: ${{ inputs.source_ref }}
+        working-directory: rust/otap-dataflow
+        run: |
+          IMAGE=forge.kritonia.com/observability/df-engine
+          TAG="build-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker buildx build \
+            --platform linux/amd64 \
+            --build-context otel-arrow=../.. \
+            --file Dockerfile \
+            --tag "$IMAGE:$TAG" \
+            --load \
+            .
+          docker run --rm "$IMAGE:$TAG" --help >/dev/null
+          docker push "$IMAGE:$TAG"
+          DIGEST="$(docker buildx imagetools inspect "$IMAGE:$TAG" | awk '/^Digest:/ { print $2; exit }')"
+          test -n "$DIGEST"
+          printf 'Built source `%s` and published `%s@%s`\n' "$SOURCE_REF" "$IMAGE" "$DIGEST" >> "$FORGEJO_STEP_SUMMARY"
+          printf 'Published image: %s@%s\n' "$IMAGE" "$DIGEST"
