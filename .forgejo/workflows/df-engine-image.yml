@@ -44,8 +44,8 @@ jobs:
 
       - name: Log in to Forgejo registry
         env:
-          REGISTRY_TOKEN: ${{ github.token }}
-          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+          REGISTRY_USER: ${{ secrets.REGISTRY_USER }}
         run: |
           printf '%s' "$REGISTRY_TOKEN" | docker login forge.kritonia.com \
             --username "$REGISTRY_USER" --password-stdin
