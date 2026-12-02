@@ -34,7 +34,9 @@ ARG FEATURES
 ENV FEATURES=${FEATURES}
 
 # Build dataflow engine
-RUN ./cross-arch-build.sh
+ARG WEAVER_GIT_URL=https://github.com/open-telemetry/weaver.git
+RUN git config --global url."${WEAVER_GIT_URL}".insteadOf "https://github.com/open-telemetry/weaver.git" \
+  && CARGO_NET_GIT_FETCH_WITH_CLI=true ./cross-arch-build.sh
 
 # The runtime image
 FROM docker.io/alpine:3.23@sha256:25109184c71bdad752c8312a8623239686a9a2071e8825f20acb8f2198c3f659

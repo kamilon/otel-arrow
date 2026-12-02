@@ -59,6 +59,7 @@ jobs:
           TAG="build-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           docker buildx build \
             --platform linux/amd64 \
+            --build-arg WEAVER_GIT_URL=https://forge.kritonia.com/kennedyb/weaver.git \
             --build-context otel-arrow=../.. \
             --file Dockerfile \
             --tag "$IMAGE:$TAG" \
